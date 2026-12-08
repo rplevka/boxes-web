@@ -46,11 +46,18 @@ The repository ships a stack definition for the local Portainer/Traefik setup:
 1. **Stacks → Add stack → Repository**
 2. Repository: `https://github.com/rplevka/boxes-web`
 3. Compose path: `portainer-stack.yml`
-4. Deploy.
+4. Registry: `GHCR (rplevka)` — a `ghcr.io` credential with `read:packages`
+5. Deploy.
 
-The stack builds the image on the Docker host, publishes
+The stack pulls `ghcr.io/rplevka/boxes-web:latest`, publishes
 `http://nas.lan:8083`, and routes `https://boxes.lan` through the external `traefik`
 network and the existing `*.lan` certificate.
+
+The GHCR package is private by default. Add a Portainer registry entry for `ghcr.io`
+(username `rplevka`, password a PAT with `read:packages`), make the package public in
+GitHub → Packages → `boxes-web` → Package settings, or replace the image with a local
+build. `.github/workflows/publish.yml` publishes `latest` and `sha-<commit>` on every
+push to `main`.
 
 - Add a DNS record for `boxes.lan` → the Portainer host (Pi-hole/router), or set
   `BOXES_HOST` when deploying.
