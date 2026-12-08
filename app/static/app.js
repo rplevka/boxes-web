@@ -121,10 +121,14 @@
     $("#scrim").addEventListener("click", () => setSidebar(false));
     $("#search").addEventListener("input", filterCatalog);
     $("#start-btn").addEventListener("click", () => {
-      const name = state.generatorMap.has("ClosedBox") ? "ClosedBox" : state.catalog?.groups[0]?.generators[0]?.name;
+      if (!state.catalog) return;
+      const name = state.generatorMap.has("ClosedBox")
+        ? "ClosedBox"
+        : state.catalog.groups[0]?.generators[0]?.name;
       if (name) selectGenerator(name, {}, { replaceUrl: false });
     });
     $("#random-btn").addEventListener("click", () => {
+      if (!state.catalog) return;
       const names = Array.from(state.generatorMap.keys());
       if (!names.length) return;
       const name = names[Math.floor(Math.random() * names.length)];
@@ -220,6 +224,7 @@
   }
 
   function filterCatalog() {
+    if (!state.catalog) return;
     const query = $("#search").value.trim().toLowerCase();
     let shown = 0;
     for (const section of $$(".catalog-group")) {
