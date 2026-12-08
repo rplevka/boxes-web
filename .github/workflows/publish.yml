@@ -44,3 +44,15 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Keep the package anonymously pullable; the NAS stack has no GHCR
+      # credentials.  This is best-effort because the repository token does
+      # not always have admin rights on a user-owned package.
+      - name: Make the package public
+        continue-on-error: true
+        run: |
+          curl -sS -X PATCH \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/user/packages/container/boxes-web \
+            -d '{"visibility":"public"}'
