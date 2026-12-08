@@ -1,0 +1,184 @@
+# Boxes.py Studio
+
+A fast, self-hosted web editor for [Boxes.py](https://github.com/florianfesti/boxes) — the
+open-source parametric generator for laser-cut boxes, trays, shelves, gears and jigs.
+
+Pick a generator, change the numbers, watch the cut sheet redraw, then download SVG, DXF,
+PDF, PostScript, HPGL or G-code. The whole generator catalogue (183 generators) is exposed
+through a small JSON API, and the front end is a single dependency-free page served by the
+same container.
+
+![Boxes.py Studio screenshot](docs/screenshot.png)
+
+> This is an independent interface around Boxes.py. It is not an upstream project. The
+> generator code, names and help texts come from Boxes.py by Florian Festi and contributors.
+
+## What it does
+
+- **All the generators** — searchable sidebar, nine categories, 183 generators.
+- **Schema-driven forms** — every setting is discovered from the generator's `argparse`
+  definition, grouped the way the author intended, with the original help text.
+- **Live preview** — debounced server-side rendering, SVG shown on a paper-like cut sheet.
+  Zoom with the mouse wheel or buttons, drag to pan, double-click to reset.
+- **Material first** — material thickness and kerf are pulled out into their own group above
+  the advanced sheet-layout settings.
+- **Shareable links** — every non-default parameter is written into the URL, so a design can
+  be bookmarked or sent to someone else.
+- **Useful exports** — SVG, Ponoko SVG, PDF, DXF, G-code, HPGL/PLT, PostScript and LightBurn
+  LBRN2 (the converted formats need `pstoedit`/Ghostscript, both included in the image).
+- **Small and quick** — FastAPI + a vanilla JS front end, one container, in-memory render
+  cache, no database, no accounts.
+- **Light and dark** themes, responsive layout, keyboard search (`/`).
+
+## Quick start
+
+### Docker Compose
+
+```sh
+docker compose up --build
+# open http://localhost:8080
+```
+
+### Portainer
+
+The repository ships a stack definition for the local Portainer/Traefik setup:
+
+1. **Stacks → Add stack → Repository**
+2. Repository: `https://github.com/rplevka/boxes-web`
+3. Compose path: `portainer-stack.yml`
+4. Deploy.
+
+The stack builds the image on the Docker host, publishes
+`http://nas.lan:8083`, and routes `https://boxes.lan` through the external `traefik`
+network and the existing `*.lan` certificate.
+
+- Add a DNS record for `boxes.lan` → the Portainer host (Pi-hole/router), or set
+  `BOXES_HOST` when deploying.
+- Change `BOXES_PORT` if `8083` is taken.
+- The direct port remains useful while DNS is being set up.
+
+The stack expects the external `traefik` network to exist, like the other stacks on the NAS.
+Remove the `traefik` network and labels if you only want the direct LAN port.
+
+### Local development
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/uvicorn app.main:app --reload
+# open http://127.0.0.1:8000
+```
+
+Run the tests:
+
+```sh
+.venv/bin/pytest -q
+```
+
+## API
+
+The front end uses four endpoints; they are also usable on their own.
+
+| Method | Path | What it returns |
+| --- | --- | --- |
+| `GET` | `/api/health` | `{"status":"ok", ...}` |
+| `GET` | `/api/generators` | groups + generator summaries |
+| `GET` | `/api/generators/{name}` | full parameter schema and available formats |
+| `POST` | `/api/render` | rendered bytes (SVG by default) |
+| `GET` | `/api/generators/{name}/formats` | formats supported by one generator |
+
+Render a box and save the SVG:
+
+```sh
+curl -sS -X POST http://localhost:8080/api/render \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "generator": "ClosedBox",
+    "params": {"x": 120, "y": 90, "h": 60, "thickness": 4, "burn": 0.12}
+  }' -o box.svg
+```
+
+Ask for a DXF download:
+
+```sh
+curl -sS -X POST http://localhost:8080/api/render \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "generator": "ClosedBox",
+    "params": {"x": 120, "y": 90, "h": 60},
+    "format": "dxf",
+    "download": true
+  }' -o box.dxf
+```
+
+The OpenAPI schema is at `/api/openapi.json` (the interactive docs are intentionally
+disabled so the app can keep a strict Content-Security-Policy).
+
+### How parameters map
+
+The schema is a direct reflection of the generator's `argparse` parser:
+
+- floats and ints become number fields,
+- `boolarg` becomes a toggle,
+- arguments with `choices` become a select,
+- everything else is text (or a textarea when the default contains newlines),
+- the `format`, `input` and `output` arguments are handled by the server and hidden.
+
+A render request takes `params` keyed by the long option name, e.g. `{"x": 120}` becomes
+`--x=120`. Invalid keys and values are rejected with `400` and the argparse message.
+
+## Project layout
+
+```
+app/
+  main.py            FastAPI routes, security headers, static files
+  boxes_service.py   generator registry, schema discovery, render + LRU cache
+  static/
+    index.html       the editor
+    app.js           catalog, dynamic form, preview, URL state, downloads
+    style.css        light/dark workshop UI
+tests/
+  test_api.py        catalog, schema, render, caching and validation tests
+Dockerfile
+portainer-stack.yml  Portainer/Traefik stack
+docker-compose.yml   local build
+```
+
+## Design notes
+
+- **No database.** Generators are pure functions of their arguments; the only state worth
+  keeping is a bounded cache of rendered sheets.
+- **One worker.** The cache and render semaphore live in the process. `--workers 1` keeps
+  them coherent; a Boxes.py render is tens of milliseconds, so one process is plenty for a
+  household/LAN tool.
+- **Thread safety.** Each request constructs a fresh generator instance. A semaphore limits
+  concurrent renders, and an LRU (64 sheets / ~3 MB) serves repeat previews.
+- **No 3D yet.** The preview is the actual cut sheet, which is what the laser consumes. A
+  three-dimensional assembly view would need a separate geometry layer; it is deliberately
+  out of scope for this version.
+- **Security.** This is a LAN tool with no authentication. It executes the upstream
+  generator code with user-supplied numbers and can spend CPU on a large sheet. Keep it
+  behind Traefik/your LAN, do not publish it to the internet. The container runs as an
+  unprivileged user and drops the obvious attack surface, but that is not a substitute for
+  network controls.
+
+## Updating Boxes.py
+
+The upstream library is pinned in `requirements.txt` to a commit. To bump it:
+
+1. Replace the commit hash in `requirements.txt`.
+2. Rebuild and run the tests.
+3. Check a handful of generators that use custom argument types (`Gears`, `ClosedBox`,
+   `TrayLayout`, `FrontPanel`).
+
+`requirements.txt` also pins FastAPI and Uvicorn so a rebuild is reproducible.
+
+## Credits and license
+
+- Generator library and help texts: [Boxes.py](https://github.com/florianfesti/boxes) by
+  Florian Festi and contributors, GPL-3.0-or-later.
+- This interface: GPL-3.0-or-later (see [LICENSE](LICENSE)), because it is a combined work
+  with Boxes.py.
+
+If you redistribute the container or a modified version, keep the source available as the
+GPL requires.

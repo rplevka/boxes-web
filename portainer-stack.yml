@@ -1,0 +1,54 @@
+# Boxes.py Studio — Portainer stack
+#
+# Deploy from the Git repository:
+#   Stacks → Add stack → Repository
+#   Repository URL: https://github.com/rplevka/boxes-web
+#   Compose path:   portainer-stack.yml
+#
+# The stack builds the image on the Docker host, publishes it on
+# http://nas.lan:8083, and routes https://boxes.lan through the existing
+# external `traefik` network and its *.lan certificate.
+#
+# Set BOXES_HOST if you prefer a different hostname.  boxes.lan must resolve
+# to the Portainer host (add a DNS record on the router/Pi-hole).
+services:
+  boxes-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${BOXES_PORT:-8083}:8000"
+    networks:
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: traefik
+
+      traefik.http.routers.boxes-web.rule: Host(`${BOXES_HOST:-boxes.lan}`)
+      traefik.http.routers.boxes-web.entrypoints: websecure
+      traefik.http.routers.boxes-web.tls: "true"
+      traefik.http.routers.boxes-web.middlewares: boxes-web-secure-headers
+      traefik.http.routers.boxes-web.service: boxes-web
+
+      traefik.http.routers.boxes-web-http.rule: Host(`${BOXES_HOST:-boxes.lan}`)
+      traefik.http.routers.boxes-web-http.entrypoints: web
+      traefik.http.routers.boxes-web-http.middlewares: boxes-web-https
+      traefik.http.routers.boxes-web-http.service: boxes-web
+
+      traefik.http.middlewares.boxes-web-https.redirectscheme.scheme: https
+      traefik.http.middlewares.boxes-web-https.redirectscheme.permanent: "true"
+
+      traefik.http.middlewares.boxes-web-secure-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.boxes-web-secure-headers.headers.frameDeny: "true"
+      traefik.http.middlewares.boxes-web-secure-headers.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.boxes-web-secure-headers.headers.referrerPolicy: strict-origin-when-cross-origin
+      traefik.http.middlewares.boxes-web-secure-headers.headers.permissionsPolicy: "geolocation=(),camera=(),microphone=()"
+
+      traefik.http.services.boxes-web.loadbalancer.server.port: "8000"
+
+networks:
+  traefik:
+    external: true

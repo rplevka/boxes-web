@@ -1,0 +1,6 @@
+fastapi==0.165.2
+uvicorn[standard]==0.56.0
+
+# Boxes.py is pinned to a known-good upstream commit.  Update this URL and the
+# tests when bumping it.
+boxes @ https://github.com/florianfesti/boxes/archive/9ae1b7aea64120923f4b70a7e04a498f824643b4.tar.gz

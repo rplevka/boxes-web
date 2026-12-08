@@ -1,0 +1,9 @@
+services:
+  boxes-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: boxes-web:local
+    restart: unless-stopped
+    ports:
+      - "8080:8000"
