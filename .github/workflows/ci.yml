@@ -55,11 +55,33 @@ jobs:
           tags: boxes-web:scan
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Trivy image scan
+      - name: Trivy OS scan
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8
         with:
           image-ref: boxes-web:scan
+          vuln-type: os
+          severity: MEDIUM,HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+          format: json
+          output: trivy-os.json
+      - name: Trivy library scan
+        if: always()
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8
+        with:
+          image-ref: boxes-web:scan
+          vuln-type: library
           severity: MEDIUM,HIGH,CRITICAL
           exit-code: "1"
           ignore-unfixed: false
-          vuln-type: os,library
+          format: json
+          output: trivy-lib.json
+      - name: Upload Trivy reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-image-reports
+          path: |
+            trivy-os.json
+            trivy-lib.json
+          if-no-files-found: ignore

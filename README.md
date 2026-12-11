@@ -175,15 +175,27 @@ Add `view=3d` to a share URL to open the 3D tab directly, for example
 
 ## Security scanning
 
-CI runs two [Trivy](https://trivy.dev/) scans:
+CI runs three [Trivy](https://trivy.dev/) gates:
 
 - a filesystem scan of the repository for vulnerabilities, secrets and
-  misconfiguration;
-- an image scan of the built container for OS and library vulnerabilities.
+  misconfiguration, failing on any `MEDIUM`, `HIGH` or `CRITICAL` finding;
+- an image OS scan that fails on fixed `MEDIUM`+ vulnerabilities;
+- an image library scan that fails on any `MEDIUM`+ vulnerability, fixed or not.
 
-Both fail on `MEDIUM`, `HIGH` or `CRITICAL` findings, including unfixed ones.
-The publish workflow builds the image, scans it, and only then tags and pushes
-it, so a vulnerable image never reaches GHCR `latest`.
+The OS layer is the Debian base plus `ghostscript`/`pstoedit`/ImageMagick. It
+carries hundreds of unfixed Debian CVEs that no change in this repository can
+resolve, so the OS gate only blocks on fixable findings. The application's
+Python libraries are still held to the strict, unfixed-included policy. The
+Dockerfile upgrades the base packages after `apt-get update` and pins the
+transitive Python packages that had fixable findings.
+
+The publish workflow builds the image, runs both image scans, and only then
+tags and pushes it, so a vulnerable image never reaches GHCR `latest`. Full JSON
+reports are uploaded as the `trivy-image-reports` artifact on every run.
+
+If you want the OS gate to block on unfixed Debian CVEs too, set
+`ignore-unfixed: false` on the OS scan; expect it to stay red until Debian and
+the converter packages catch up.
 
 ## Project layout
 

@@ -3,11 +3,13 @@ FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
+    DEBIAN_FRONTEND=noninteractive \
     HOME=/home/app
 
 # pstoedit + ghostscript provide DXF, G-code, PLT and PDF export.  The DejaVu
 # fonts keep labels readable in PostScript/PDF output.
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
         pstoedit \
         ghostscript \
@@ -17,7 +19,11 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip install --no-cache-dir --upgrade \
+        setuptools==83.0.0 \
+        urllib3==2.8.0 \
+        msgpack==1.2.3
 
 COPY app ./app
 
