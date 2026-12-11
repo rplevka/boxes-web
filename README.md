@@ -64,8 +64,15 @@ push to `main`.
 
 - Add a DNS record for `boxes.lan` → the Portainer host (Pi-hole/router), or set
   `BOXES_HOST` when deploying.
+- The public host defaults to `boxes.plevka.cz` with the `le` certificate resolver and
+  HTTP basic auth. Set `BOXES_PUBLIC_HOST` to change it.
+- Set `BOXES_AUTH_USERS` in the stack environment to the htpasswd-style user list,
+  for example `honza:$$2b$$12$$...`. Double every `$` in a bcrypt hash: Compose
+  interpolates `$name` in the environment value. A missing value makes the stack
+  fail instead of exposing an unprotected public route.
 - Change `BOXES_PORT` if `8083` is taken.
-- The direct port remains useful while DNS is being set up.
+- The direct port remains useful while DNS is being set up, but it bypasses the
+  public basic-auth middleware. Keep it LAN-only.
 
 The stack expects the external `traefik` network to exist, like the other stacks on the NAS.
 Remove the `traefik` network and labels if you only want the direct LAN port.

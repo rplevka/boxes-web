@@ -17,8 +17,15 @@
 # Publishes http://nas.lan:8083 and routes https://boxes.lan through the
 # existing external `traefik` network and its *.lan certificate.
 #
-# Set BOXES_HOST if you prefer a different hostname.  boxes.lan must resolve
-# to the Portainer host (add a DNS record on the router/Pi-hole).
+# Set BOXES_HOST if you prefer a different LAN hostname.  boxes.lan must
+# resolve to the Portainer host (add a DNS record on the router/Pi-hole).
+#
+# The public host is BOXES_PUBLIC_HOST (default boxes.plevka.cz) and uses the
+# `le` certificate resolver plus HTTP basic auth.  BOXES_AUTH_USERS is a
+# comma-separated htpasswd user list.  Double every `$` in a bcrypt hash in
+# the Portainer environment value, because Compose interpolates it:
+#   honza:$$2b$$12$$...
+# Set it in the Portainer stack environment; do not commit a real hash.
 services:
   boxes-web:
     image: ${BOXES_IMAGE:-ghcr.io/rplevka/boxes-web:latest}
@@ -44,11 +51,25 @@ services:
       traefik.http.routers.boxes-web-http.middlewares: boxes-web-https
       traefik.http.routers.boxes-web-http.service: boxes-web
 
+      traefik.http.routers.boxes-web-public.rule: Host(`${BOXES_PUBLIC_HOST:-boxes.plevka.cz}`)
+      traefik.http.routers.boxes-web-public.entrypoints: websecure
+      traefik.http.routers.boxes-web-public.tls.certresolver: le
+      traefik.http.routers.boxes-web-public.middlewares: boxes-web-auth,boxes-web-secure-headers
+      traefik.http.routers.boxes-web-public.service: boxes-web
+
+      traefik.http.routers.boxes-web-public-http.rule: Host(`${BOXES_PUBLIC_HOST:-boxes.plevka.cz}`)
+      traefik.http.routers.boxes-web-public-http.entrypoints: web
+      traefik.http.routers.boxes-web-public-http.middlewares: boxes-web-https
+      traefik.http.routers.boxes-web-public-http.service: boxes-web
+
+      traefik.http.middlewares.boxes-web-auth.basicauth.users: "${BOXES_AUTH_USERS:?set BOXES_AUTH_USERS}"
+
       traefik.http.middlewares.boxes-web-https.redirectscheme.scheme: https
       traefik.http.middlewares.boxes-web-https.redirectscheme.permanent: "true"
 
       traefik.http.middlewares.boxes-web-secure-headers.headers.stsSeconds: "31536000"
-      traefik.http.middlewares.boxes-web-secure-headers.headers.frameDeny: "true"
+      # SAMEORIGIN, not DENY: the 3D tab embeds the vendored viewer in an iframe.
+      traefik.http.middlewares.boxes-web-secure-headers.headers.customFrameOptionsValue: SAMEORIGIN
       traefik.http.middlewares.boxes-web-secure-headers.headers.contentTypeNosniff: "true"
       traefik.http.middlewares.boxes-web-secure-headers.headers.referrerPolicy: strict-origin-when-cross-origin
       traefik.http.middlewares.boxes-web-secure-headers.headers.permissionsPolicy: "geolocation=(),camera=(),microphone=()"
