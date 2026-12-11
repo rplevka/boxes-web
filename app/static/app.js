@@ -839,25 +839,39 @@
       } catch (_) {
         /* same-origin; ignore */
       }
-      setTimeout(() => {
+      let checks = 0;
+      const checkCanvas = () => {
         if (state.threeD.iframe !== iframe) return;
+        let canvas = null;
         try {
           const doc = iframe.contentDocument;
-          const canvas = doc && doc.querySelector("canvas");
-          if (!canvas) {
-            show3dError(
-              "The 3D viewer could not start. Check that WebGL is enabled, then reload."
-            );
+          canvas = doc && doc.querySelector("canvas");
+        } catch (_) {
+          /* same-origin; retry */
+        }
+        if (!canvas) {
+          checks += 1;
+          if (checks < 24) {
+            setTimeout(checkCanvas, 250);
             return;
           }
+          show3dError(
+            "The 3D viewer could not start. Check that WebGL is enabled, then reload."
+          );
+          return;
+        }
+        try {
           const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
           if (!gl) {
-            show3dError("WebGL is not available in this browser. The 2D cut sheet still works.");
+            show3dError(
+              "WebGL is not available in this browser. The 2D cut sheet still works."
+            );
           }
         } catch (_) {
-          /* same-origin; nothing to inspect */
+          /* the page owns the context; ignore */
         }
-      }, 800);
+      };
+      setTimeout(checkCanvas, 250);
     });
     state.threeD.iframe = iframe;
     $("#viewer-3d").append(iframe);
