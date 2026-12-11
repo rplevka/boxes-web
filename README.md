@@ -158,6 +158,11 @@ sheet is parsed, every closed contour is extruded to the material thickness,
 and holes are re-attached to their panel. It is not an assembly, but it shows
 the actual parts and lets you check thickness and cutouts before cutting.
 
+The assembled view is a visual aid from boxes.py-3dviz, not a validated
+simulation: it ignores some hardware and simplifies some joints. The cut sheet
+is still the authoritative geometry. The flat view has no such caveat because
+it is built from the actual SVG.
+
 Add `view=3d` to a share URL to open the 3D tab directly, for example
 `/?g=ClosedBox&view=3d`.
 
