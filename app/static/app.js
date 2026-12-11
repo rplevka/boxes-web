@@ -914,15 +914,16 @@
         const container = document.createElement("div");
         container.className = "viewer-3d-canvas";
         $("#viewer-3d").append(container);
+        state.threeD.container = container;
         const viewer = window.Boxes3D.render(container, {
           svg,
           thickness: flatThickness(),
         });
-        state.threeD.container = container;
         state.threeD.viewer = viewer;
         state.threeD.svg = svg;
         hide3dLoading();
       } catch (error) {
+        disposeFlat3d();
         hide3dLoading();
         show3dError(error.message || "Could not build the 3D preview.");
       }
