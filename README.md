@@ -190,7 +190,7 @@ docker-compose.yml   local build
 - **Thread safety.** Each request constructs a fresh generator instance. A semaphore limits
   concurrent renders, and an LRU (64 sheets / ~3 MB) serves repeat previews.
 - **3D preview.** 36 generators use the hand-written assembly models from the vendored
-  boxes.py-3dviz page, embedded with `ui=0` so only the canvas shows. The other 137
+  boxes.py-3dviz page, embedded with `ui=0` so only the canvas shows. The other 147
   generators are extruded directly from the real cut sheet: every outline, hole and
   finger joint is present, but the panels stay in their flat sheet arrangement. The
   flat viewer is loaded lazily, so the first paint does not pay for three.js.
