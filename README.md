@@ -186,9 +186,9 @@ The OS layer is the Debian base plus `ghostscript`/`pstoedit`/ImageMagick. It
 carries hundreds of unfixed Debian CVEs that no change in this repository can
 resolve, so the OS gate only blocks on fixable findings. The application's
 Python libraries are still held to the strict, unfixed-included policy. The
-Dockerfile upgrades the base packages after `apt-get update`, upgrades pip so
-its vendored libraries are current, and pins the transitive Python packages
-that had fixable findings.
+Dockerfile upgrades the base packages after `apt-get update` and removes pip,
+setuptools and their bundled wheels from the runtime image; the app does not
+need them, and the scanner was finding the old copies vendored inside pip.
 
 The publish workflow builds the image, runs both image scans, and only then
 tags and pushes it, so a vulnerable image never reaches GHCR `latest`. Full JSON

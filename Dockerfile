@@ -19,17 +19,15 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY requirements.txt ./
-# pip vendors its own msgpack/urllib3/setuptools, and an old pip shows up as
-# vulnerable copies in the image scan.  Upgrade pip first, then the app deps.
-# The base image also ships a stale setuptools wheel in ensurepip; nothing at
-# runtime needs create-venv bootstrapping, so drop it.
-RUN pip install --no-cache-dir --upgrade pip==26.3.1 \
-    && pip install --no-cache-dir -r requirements.txt \
-    && pip install --no-cache-dir --upgrade \
-        setuptools==83.0.0 \
-        urllib3==2.8.0 \
-        msgpack==1.2.3 \
-    && rm -rf /usr/local/lib/python*/ensurepip
+# Install the app dependencies, then remove pip, setuptools and their bundled
+# wheels from the runtime image.  The app never invokes pip, and the scanner
+# otherwise keeps finding the old copies pip vendors for its own use.
+RUN pip install --no-cache-dir -r requirements.txt \
+    && rm -rf /usr/local/lib/python*/ensurepip \
+        /usr/local/lib/python*/site-packages/pip* \
+        /usr/local/lib/python*/site-packages/setuptools* \
+        /usr/local/lib/python*/site-packages/wheel* \
+        /usr/local/bin/pip*
 
 COPY app ./app
 
