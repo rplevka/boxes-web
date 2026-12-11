@@ -44,6 +44,51 @@ EXTENSIONS = {
     "pdf": "pdf",
 }
 
+# Generators covered by the vendored boxes.py-3dviz viewer.  That project has
+# hand-written 3D assembly models; the other generators get the generic
+# extruded-cut-sheet view instead.  Keep this list in sync with
+# static/3dviz/README.md when the upstream viewer gains a generator.
+THREE_D_GENERATORS = frozenset(
+    {
+        "ABox",
+        "AngledBox",
+        "BasedBox",
+        "BayonetBox",
+        "BrickSorter",
+        "CardBox",
+        "ClosedBox",
+        "Console",
+        "Console2",
+        "Crate",
+        "DiceBox",
+        "DisplayCase",
+        "ElectronicsBox",
+        "EngravingFrame",
+        "FlexBox",
+        "FlexBox2",
+        "FlexBox4",
+        "FlexBox5",
+        "HalfBox",
+        "HingeBox",
+        "IntegratedHingeBox",
+        "Keypad",
+        "NotesHolder",
+        "OpenBox",
+        "PirateChest",
+        "RegularBox",
+        "RegularStarBox",
+        "ShutterBox",
+        "SideDoorHousing",
+        "SideHingeBox",
+        "SlidingDrawer",
+        "SlidingLidBox",
+        "StevensonScreenBox",
+        "TwoPiece",
+        "UnevenHeightBox",
+        "UniversalBox",
+    }
+)
+
 
 class BadRequest(Exception):
     """The caller sent something Boxes.py cannot render."""
@@ -282,6 +327,7 @@ def get_schema(name: str) -> dict[str, Any]:
         "groups": groups,
         "defaults": defaults,
         "formats": box.formats.getFormats(),
+        "preview3d": name in THREE_D_GENERATORS,
         "upstream": UPSTREAM,
         "docs": DOCS,
     }

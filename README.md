@@ -20,6 +20,9 @@ same container.
   definition, grouped the way the author intended, with the original help text.
 - **Live preview** — debounced server-side rendering, SVG shown on a paper-like cut sheet.
   Zoom with the mouse wheel or buttons, drag to pan, double-click to reset.
+- **3D preview** — rotate and zoom an assembled model for the 36 generators with
+  hand-written 3D models, or inspect every other generator as extruded cut parts.
+  An explode slider pulls the assembly apart.
 - **Material first** — material thickness and kerf are pulled out into their own group above
   the advanced sheet-layout settings.
 - **Shareable links** — every non-default parameter is written into the URL, so a design can
@@ -94,6 +97,10 @@ The front end uses four endpoints; they are also usable on their own.
 | `POST` | `/api/render` | rendered bytes (SVG by default) |
 | `GET` | `/api/generators/{name}/formats` | formats supported by one generator |
 
+The generator schema also carries `preview3d`: `true` when the vendored
+boxes.py-3dviz viewer has an assembly model for that generator, `false` when
+the editor should use the extruded-cut-sheet fallback.
+
 Render a box and save the SVG:
 
 ```sh
@@ -134,6 +141,26 @@ The schema is a direct reflection of the generator's `argparse` parser:
 A render request takes `params` keyed by the long option name, e.g. `{"x": 120}` becomes
 `--x=120`. Invalid keys and values are rejected with `400` and the argparse message.
 
+## 3D preview
+
+The **3D** tab is an assembled, orbitable view for the generators that have a
+hand-written model in [boxes.py-3dviz](https://github.com/tfabien/boxes.py-3dviz):
+`ABox`, `AngledBox`, `BasedBox`, `BayonetBox`, `BrickSorter`, `CardBox`,
+`ClosedBox`, `Console`, `Console2`, `Crate`, `DiceBox`, `DisplayCase`,
+`ElectronicsBox`, `EngravingFrame`, `FlexBox`, `FlexBox2`, `FlexBox4`, `FlexBox5`,
+`HalfBox`, `HingeBox`, `IntegratedHingeBox`, `Keypad`, `NotesHolder`, `OpenBox`,
+`PirateChest`, `RegularBox`, `RegularStarBox`, `ShutterBox`, `SideDoorHousing`,
+`SideHingeBox`, `SlidingDrawer`, `SlidingLidBox`, `StevensonScreenBox`,
+`TwoPiece`, `UnevenHeightBox`, `UniversalBox`.
+
+For everything else the tab falls back to a flat 3D view: the real SVG cut
+sheet is parsed, every closed contour is extruded to the material thickness,
+and holes are re-attached to their panel. It is not an assembly, but it shows
+the actual parts and lets you check thickness and cutouts before cutting.
+
+Add `view=3d` to a share URL to open the 3D tab directly, for example
+`/?g=ClosedBox&view=3d`.
+
 ## Project layout
 
 ```
@@ -143,6 +170,8 @@ app/
   static/
     index.html       the editor
     app.js           catalog, dynamic form, preview, URL state, downloads
+    viewer3d.js      generic extruded-cut-sheet 3D viewer
+    3dviz/           vendored boxes.py-3dviz page + three.js r128
     style.css        light/dark workshop UI
 tests/
   test_api.py        catalog, schema, render, caching and validation tests
@@ -160,9 +189,11 @@ docker-compose.yml   local build
   household/LAN tool.
 - **Thread safety.** Each request constructs a fresh generator instance. A semaphore limits
   concurrent renders, and an LRU (64 sheets / ~3 MB) serves repeat previews.
-- **No 3D yet.** The preview is the actual cut sheet, which is what the laser consumes. A
-  three-dimensional assembly view would need a separate geometry layer; it is deliberately
-  out of scope for this version.
+- **3D preview.** 36 generators use the hand-written assembly models from the vendored
+  boxes.py-3dviz page, embedded with `ui=0` so only the canvas shows. The other 137
+  generators are extruded directly from the real cut sheet: every outline, hole and
+  finger joint is present, but the panels stay in their flat sheet arrangement. The
+  flat viewer is loaded lazily, so the first paint does not pay for three.js.
 - **Security.** This is a LAN tool with no authentication. It executes the upstream
   generator code with user-supplied numbers and can spend CPU on a large sheet. Keep it
   behind Traefik/your LAN, do not publish it to the internet. The container runs as an
@@ -184,6 +215,11 @@ The upstream library is pinned in `requirements.txt` to a commit. To bump it:
 
 - Generator library and help texts: [Boxes.py](https://github.com/florianfesti/boxes) by
   Florian Festi and contributors, GPL-3.0-or-later.
+- Assembled 3D models: [boxes.py-3dviz](https://github.com/tfabien/boxes.py-3dviz) by
+  tfabien, GPL-3.0. The built page is vendored under `app/static/3dviz/`; see its
+  [README](app/static/3dviz/README.md) for the exact source commit and the two local
+  script replacements.
+- [three.js](https://threejs.org/) r128, MIT, vendored next to the viewer.
 - This interface: GPL-3.0-or-later (see [LICENSE](LICENSE)), because it is a combined work
   with Boxes.py.
 

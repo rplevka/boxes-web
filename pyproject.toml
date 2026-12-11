@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "boxes-web"
-version = "1.0.0"
+version = "1.1.0"
 description = "A self-hosted web editor for Boxes.py laser-cut generators"
 readme = "README.md"
 requires-python = ">=3.11"

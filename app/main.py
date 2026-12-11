@@ -25,7 +25,7 @@ app = FastAPI(
     description=(
         "A self-hosted web editor for the Boxes.py laser-cut generator library."
     ),
-    version="1.0.0",
+    version="1.1.0",
     docs_url=None,
     redoc_url=None,
     openapi_url="/api/openapi.json",
@@ -43,13 +43,24 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault(
         "Permissions-Policy", "geolocation=(), camera=(), microphone=()"
     )
-    response.headers.setdefault(
-        "Content-Security-Policy",
-        "default-src 'self'; img-src 'self' blob: data: https:; "
-        "style-src 'self' 'unsafe-inline'; script-src 'self'; "
-        "connect-src 'self'; font-src 'self'; base-uri 'none'; "
-        "form-action 'self'; frame-ancestors 'self'",
-    )
+    if request.url.path.startswith("/static/3dviz/"):
+        # The vendored boxes.py-3dviz page is a single self-contained HTML file
+        # with one inline script.  Keep the exception scoped to that static
+        # subtree; the editor itself keeps the strict policy below.
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' blob: data:; "
+            "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
+            "connect-src 'self'; font-src 'self'; base-uri 'none'; "
+            "form-action 'self'; frame-ancestors 'self'"
+        )
+    else:
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' blob: data: https:; "
+            "style-src 'self' 'unsafe-inline'; script-src 'self'; "
+            "connect-src 'self'; font-src 'self'; base-uri 'none'; "
+            "form-action 'self'; frame-ancestors 'self'",
+        )
     if request.url.path == "/" or request.url.path == "/index.html":
         response.headers["Cache-Control"] = "no-cache"
     elif request.url.path.startswith("/static/"):

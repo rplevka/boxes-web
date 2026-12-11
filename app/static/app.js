@@ -50,6 +50,18 @@
     toastTimer: null,
     previewTimer: null,
     urlTimer: null,
+    mode: "2d",
+    svgText: null,
+    threeD: {
+      key: null,
+      svg: null,
+      iframe: null,
+      viewer: null,
+      container: null,
+      loadingTimer: null,
+      refreshTimer: null,
+      explode: 0,
+    },
   };
 
   document.addEventListener("DOMContentLoaded", start);
@@ -78,6 +90,7 @@
       const initial = readUrlParams(url);
       if (requested && state.generatorMap.has(requested)) {
         await selectGenerator(requested, initial, { replaceUrl: true });
+        if (url.get("view") === "3d") setPreviewMode("3d");
       }
     } catch (error) {
       $("#catalog").innerHTML = "";
@@ -104,6 +117,7 @@
     document.documentElement.dataset.theme = next;
     localStorage.setItem("boxes-theme", next);
     updateThemeLabel();
+    if (state.mode === "3d" && state.schema && !state.schema.preview3d) schedule3d(0);
   }
 
   function updateThemeLabel() {
@@ -245,7 +259,7 @@
   function readUrlParams(url) {
     const values = {};
     for (const [key, value] of url.entries()) {
-      if (key !== "g") values[key] = value;
+      if (key !== "g" && key !== "view") values[key] = value;
     }
     return values;
   }
@@ -286,9 +300,11 @@
     document.title = `${schema.title} — Boxes.py Studio`;
 
     resetView();
+    reset3d();
     if (options.scroll !== false) $("#main").scrollTop = 0;
     updateUrl();
     schedulePreview(0);
+    if (state.mode === "3d" && state.schema?.preview3d) schedule3d(0);
   }
 
   async function getSchema(name) {
@@ -488,6 +504,7 @@
     updateChangedCount();
     updateUrlSoon();
     schedulePreview();
+    if (state.schema?.preview3d) schedule3d();
   }
 
   function applyFilter(query) {
@@ -528,6 +545,7 @@
     updateChangedCount();
     updateUrl();
     schedulePreview(0);
+    if (state.schema?.preview3d) schedule3d(0);
     showToast("Defaults restored");
   }
 
@@ -538,6 +556,13 @@
     $("#zoom-out").addEventListener("click", () => setZoom(state.zoom / 1.25));
     $("#zoom-reset").addEventListener("click", resetView);
     $("#fit-btn").addEventListener("click", resetView);
+    $("#tab-2d").addEventListener("click", () => setPreviewMode("2d"));
+    $("#tab-3d").addEventListener("click", () => setPreviewMode("3d"));
+    $("#view3d-reset").addEventListener("click", reset3dView);
+    $("#explode").addEventListener("input", (event) => {
+      state.threeD.explode = Number(event.target.value) || 0;
+      schedule3d(120);
+    });
 
     const stage = $("#preview-stage");
     stage.addEventListener(
@@ -617,6 +642,8 @@
 
       const blob = await response.blob();
       if (id !== state.requestId) return;
+      state.svgText = await blob.text();
+      if (id !== state.requestId) return;
 
       if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
       state.previewUrl = URL.createObjectURL(blob);
@@ -639,12 +666,17 @@
       const total = Math.max(1, Math.round(performance.now() - started));
       const cached = response.headers.get("x-boxes-cache") === "hit";
       $("#render-meta").textContent = `${cached ? "cached" : `${renderMs || total} ms`} · ${formatBytes(blob.size)}`;
+      if (state.mode === "3d" && !state.schema.preview3d) schedule3d(0);
     } catch (error) {
       if (error.name === "AbortError") return;
       if (id !== state.requestId) return;
       $("#preview-loading").hidden = true;
       $("#preview-img").style.opacity = "0.35";
-      showPreviewError(error.message || "Render failed");
+      const message = error.message || "Render failed";
+      showPreviewError(message);
+      if (state.mode === "3d" && !state.schema?.preview3d) {
+        show3dError(friendlyError(message));
+      }
     }
   }
 
@@ -696,6 +728,277 @@
   function applyTransform() {
     $("#preview-img").style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
     $("#zoom-reset").textContent = `${Math.round(state.zoom * 100)}%`;
+  }
+
+  /* ------------------------------------------------------------------- 3D */
+
+  const scriptCache = new Map();
+
+  function loadScript(src) {
+    if (scriptCache.has(src)) return scriptCache.get(src);
+    const promise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = src;
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error(`Could not load ${src}`));
+      document.head.append(script);
+    });
+    scriptCache.set(src, promise);
+    return promise;
+  }
+
+  function setPreviewMode(mode) {
+    if (!state.schema) return;
+    state.mode = mode;
+    const is3d = mode === "3d";
+
+    $("#tab-2d").classList.toggle("active", !is3d);
+    $("#tab-2d").setAttribute("aria-selected", String(!is3d));
+    $("#tab-3d").classList.toggle("active", is3d);
+    $("#tab-3d").setAttribute("aria-selected", String(is3d));
+    $("#preview-title").textContent = is3d ? "3D preview" : "Cut sheet";
+    $("#zoom-controls").hidden = is3d;
+    $("#fit-btn").hidden = is3d;
+    $("#view3d-controls").hidden = !is3d;
+    $("#viewer-3d").hidden = !is3d;
+
+    if (is3d) {
+      ensure3d();
+    } else {
+      state.threeD.viewer?.pause?.();
+    }
+    updateUrl();
+  }
+
+  function ensure3d() {
+    if (!state.schema || !state.generator) return;
+    const explode = $(".explode-control");
+    if (explode) explode.hidden = !state.schema.preview3d;
+    state.threeD.viewer?.resume?.();
+    if (state.schema.preview3d) showAssembled3d();
+    else showFlat3d();
+  }
+
+  function build3dHash() {
+    const params = cleanParams();
+    const parts = [
+      encodeURIComponent(state.generator),
+      "lang=en",
+      "mode=3d",
+      "ui=0",
+      "rotate=0",
+      `explode=${state.threeD.explode}`,
+    ];
+    for (const key of Object.keys(params).sort()) {
+      let value = params[key];
+      if (typeof value === "boolean") value = value ? "1" : "0";
+      if (value === "") continue;
+      parts.push(`p_${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+    }
+    return parts.join("&");
+  }
+
+  function showAssembled3d() {
+    const hash = build3dHash();
+    const current = state.threeD.iframe;
+    if (current && state.threeD.key === hash && $("#viewer-3d-error").hidden) {
+      hide3dError();
+      return;
+    }
+
+    disposeFlat3d();
+    state.threeD.key = hash;
+    hide3dError();
+    set3dHint("Assembled");
+    show3dLoading("Building 3D assembly…");
+
+    if (current) current.remove();
+    const iframe = document.createElement("iframe");
+    iframe.title = `${state.generator} 3D preview`;
+    iframe.loading = "eager";
+    iframe.src = `/static/3dviz/index.html?v=${Date.now()}#${hash}`;
+    iframe.addEventListener("load", () => {
+      if (state.threeD.iframe !== iframe) return;
+      clearTimeout(state.threeD.loadingTimer);
+      hide3dLoading();
+      try {
+        // The vendored page sizes its canvas before `ui=0` hides the sidebar.
+        // A resize event makes it fill the iframe.
+        iframe.contentWindow.dispatchEvent(new Event("resize"));
+      } catch (_) {
+        /* same-origin; ignore */
+      }
+      setTimeout(() => {
+        if (state.threeD.iframe !== iframe) return;
+        try {
+          const doc = iframe.contentDocument;
+          if (doc && doc.head && !doc.getElementById("boxes-studio-embed-style")) {
+            const style = doc.createElement("style");
+            style.id = "boxes-studio-embed-style";
+            style.textContent = "#views{display:none!important}";
+            doc.head.append(style);
+          }
+          const canvas = doc && doc.querySelector("canvas");
+          if (!canvas) {
+            show3dError(
+              "The 3D viewer could not start. Check that WebGL is enabled, then reload."
+            );
+            return;
+          }
+          const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+          if (!gl) {
+            show3dError("WebGL is not available in this browser. The 2D cut sheet still works.");
+          }
+        } catch (_) {
+          /* same-origin; nothing to inspect */
+        }
+      }, 800);
+    });
+    state.threeD.iframe = iframe;
+    $("#viewer-3d").append(iframe);
+
+    clearTimeout(state.threeD.loadingTimer);
+    state.threeD.loadingTimer = setTimeout(() => {
+      if (state.threeD.iframe === iframe) {
+        hide3dLoading();
+        show3dError("The 3D viewer is taking too long to load. Try switching away and back.");
+      }
+    }, 15000);
+  }
+
+  function disposeFlat3d() {
+    if (state.threeD.viewer) {
+      state.threeD.viewer.dispose();
+      state.threeD.viewer = null;
+    }
+    if (state.threeD.container) {
+      state.threeD.container.remove();
+      state.threeD.container = null;
+    }
+    state.threeD.svg = null;
+  }
+
+  function showFlat3d(force = false) {
+    if (state.threeD.iframe) {
+      state.threeD.iframe.remove();
+      state.threeD.iframe = null;
+      state.threeD.key = null;
+    }
+    if (state.threeD.viewer && !force && state.threeD.svg === state.svgText) {
+      hide3dError();
+      state.threeD.viewer.resume?.();
+      return;
+    }
+
+    disposeFlat3d();
+    const svg = state.svgText;
+    if (!svg) {
+      show3dLoading("Waiting for the cut sheet…");
+      return;
+    }
+
+    const generator = state.generator;
+    set3dHint("Flat parts");
+    show3dLoading("Building 3D view…");
+    hide3dError();
+
+    (async () => {
+      try {
+        await loadScript("/static/3dviz/three.min.js");
+        await loadScript("/static/3dviz/SVGLoader.js");
+        await loadScript("/static/viewer3d.js");
+        if (state.generator !== generator || state.svgText !== svg) return;
+        if (state.mode !== "3d" || !state.schema || state.schema.preview3d) return;
+
+        const container = document.createElement("div");
+        container.className = "viewer-3d-canvas";
+        $("#viewer-3d").append(container);
+        const viewer = window.Boxes3D.render(container, {
+          svg,
+          thickness: flatThickness(),
+        });
+        state.threeD.container = container;
+        state.threeD.viewer = viewer;
+        state.threeD.svg = svg;
+        hide3dLoading();
+      } catch (error) {
+        hide3dLoading();
+        show3dError(error.message || "Could not build the 3D preview.");
+      }
+    })();
+  }
+
+  function flatThickness() {
+    const value = state.params.thickness ?? state.defaults.thickness ?? 3;
+    const thickness = Number(value);
+    return Number.isFinite(thickness) && thickness > 0 ? thickness : 3;
+  }
+
+  function schedule3d(delay = 350) {
+    clearTimeout(state.threeD.refreshTimer);
+    state.threeD.refreshTimer = setTimeout(() => {
+      if (state.mode !== "3d" || !state.schema) return;
+      if (state.schema.preview3d) showAssembled3d();
+      else showFlat3d(true);
+    }, delay);
+  }
+
+  function reset3d() {
+    clearTimeout(state.threeD.refreshTimer);
+    clearTimeout(state.threeD.loadingTimer);
+    if (state.threeD.iframe) {
+      state.threeD.iframe.remove();
+      state.threeD.iframe = null;
+    }
+    disposeFlat3d();
+    state.threeD.key = null;
+    state.threeD.svg = null;
+    state.svgText = null;
+    state.threeD.explode = 0;
+    $("#explode").value = "0";
+    hide3dLoading();
+    hide3dError();
+    $("#viewer-3d").hidden = state.mode !== "3d";
+    if (state.mode === "3d") show3dLoading("Building 3D view…");
+  }
+
+  function reset3dView() {
+    if (state.threeD.viewer) {
+      state.threeD.viewer.reset();
+      return;
+    }
+    if (state.threeD.iframe && state.threeD.iframe.contentWindow) {
+      show3dLoading("Resetting view…");
+      state.threeD.iframe.contentWindow.location.reload();
+    }
+  }
+
+  function set3dHint(kind) {
+    const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    const motion = touch ? "drag to rotate · pinch to zoom" : "drag to rotate · scroll to zoom";
+    $("#viewer-3d-hint").textContent = `${kind} · ${motion}`;
+  }
+
+  function show3dLoading(message) {
+    const loading = $("#viewer-3d-loading");
+    loading.lastElementChild.textContent = message || "Building 3D view…";
+    loading.hidden = false;
+  }
+
+  function hide3dLoading() {
+    $("#viewer-3d-loading").hidden = true;
+  }
+
+  function show3dError(message) {
+    const box = $("#viewer-3d-error");
+    box.textContent = message;
+    box.hidden = false;
+    hide3dLoading();
+  }
+
+  function hide3dError() {
+    $("#viewer-3d-error").hidden = true;
   }
 
   function formatBytes(bytes) {
@@ -800,6 +1103,7 @@
     if (!state.schema) return;
     const params = new URLSearchParams();
     params.set("g", state.generator);
+    if (state.mode === "3d") params.set("view", "3d");
     for (const field of allFields()) {
       if (isDefault(field.key)) continue;
       const value = state.params[field.key];

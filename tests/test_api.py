@@ -36,6 +36,34 @@ def test_schema():
     assert fields["x"]["type"] == "float"
     assert fields["outside"]["type"] == "bool"
     assert fields["FingerJoint_style"]["type"] == "select"
+    assert schema["preview3d"] is True
+
+
+def test_3d_capability():
+    closed = client.get("/api/generators/ClosedBox").json()
+    gears = client.get("/api/generators/Gears").json()
+    assert closed["preview3d"] is True
+    assert gears["preview3d"] is False
+
+
+def test_vendored_3d_viewer():
+    response = client.get("/static/3dviz/index.html")
+    assert response.status_code == 200
+    assert "Boxes.py 3D" in response.text
+    assert "three.min.js" in response.text
+    assert "script-src 'self' 'unsafe-inline'" in response.headers[
+        "content-security-policy"
+    ]
+    for asset in ("three.min.js", "OrbitControls.js", "SVGLoader.js"):
+        assert client.get(f"/static/3dviz/{asset}").status_code == 200
+
+
+def test_editor_csp_stays_strict():
+    response = client.get("/")
+    csp = response.headers["content-security-policy"]
+    assert "script-src 'self';" in csp
+    assert "unsafe-inline" in csp
+    assert "script-src 'self' 'unsafe-inline'" not in csp
 
 
 def test_unknown_generator():

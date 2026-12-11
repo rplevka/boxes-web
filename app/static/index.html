@@ -10,7 +10,7 @@
     />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/static/style.css?v=1.0.5" />
+    <link rel="stylesheet" href="/static/style.css?v=1.0.6" />
   </head>
   <body>
     <div class="app">
@@ -233,11 +233,33 @@
               <section class="preview-panel" aria-label="Preview">
                 <div class="preview-head">
                   <div class="preview-title">
-                    <h2>Cut sheet</h2>
+                    <h2 id="preview-title">Cut sheet</h2>
                     <span class="render-meta" id="render-meta"></span>
                   </div>
                   <div class="preview-actions">
-                    <div class="zoom-group" role="group" aria-label="Zoom">
+                    <div class="mode-switch" role="tablist" aria-label="Preview mode">
+                      <button
+                        class="mode-btn active"
+                        id="tab-2d"
+                        type="button"
+                        role="tab"
+                        aria-selected="true"
+                        aria-controls="preview-stage"
+                      >
+                        2D
+                      </button>
+                      <button
+                        class="mode-btn"
+                        id="tab-3d"
+                        type="button"
+                        role="tab"
+                        aria-selected="false"
+                        aria-controls="viewer-3d"
+                      >
+                        3D
+                      </button>
+                    </div>
+                    <div class="zoom-group" id="zoom-controls" role="group" aria-label="Zoom">
                       <button class="zoom-btn" id="zoom-out" type="button" aria-label="Zoom out">
                         −
                       </button>
@@ -249,6 +271,13 @@
                       </button>
                     </div>
                     <button class="ghost-btn small" id="fit-btn" type="button">Fit</button>
+                    <div class="view3d-controls" id="view3d-controls" hidden>
+                      <label class="explode-control" for="explode">
+                        <span>Explode</span>
+                        <input id="explode" type="range" min="0" max="80" step="2" value="0" />
+                      </label>
+                      <button class="ghost-btn small" id="view3d-reset" type="button">Reset</button>
+                    </div>
                   </div>
                 </div>
 
@@ -266,6 +295,16 @@
                     <p>Choose a generator to see its cut sheet.</p>
                   </div>
                   <div class="preview-error" id="preview-error" hidden></div>
+                  <div class="viewer-3d" id="viewer-3d" hidden>
+                    <div class="viewer-3d-loading" id="viewer-3d-loading">
+                      <span class="spinner"></span>
+                      <span>Building 3D view…</span>
+                    </div>
+                    <div class="viewer-3d-error" id="viewer-3d-error" hidden></div>
+                    <div class="viewer-3d-hint" id="viewer-3d-hint">
+                      Drag to rotate · scroll to zoom
+                    </div>
+                  </div>
                 </div>
 
                 <div class="preview-foot">
@@ -301,6 +340,6 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-    <script src="/static/app.js?v=1.0.5" defer></script>
+    <script src="/static/app.js?v=1.0.6" defer></script>
   </body>
 </html>
