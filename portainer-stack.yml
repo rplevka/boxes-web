@@ -63,6 +63,7 @@ services:
       traefik.http.routers.boxes-web-public-http.service: boxes-web
 
       traefik.http.middlewares.boxes-web-auth.basicauth.users: "${BOXES_AUTH_USERS:?set BOXES_AUTH_USERS}"
+      traefik.http.middlewares.boxes-web-auth.basicauth.realm: boxes-web
 
       traefik.http.middlewares.boxes-web-https.redirectscheme.scheme: https
       traefik.http.middlewares.boxes-web-https.redirectscheme.permanent: "true"
