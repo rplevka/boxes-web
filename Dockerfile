@@ -19,7 +19,10 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt \
+# pip vendors its own msgpack/urllib3/setuptools, and an old pip shows up as
+# vulnerable copies in the image scan.  Upgrade pip first, then the app deps.
+RUN pip install --no-cache-dir --upgrade pip==26.3.1 \
+    && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir --upgrade \
         setuptools==83.0.0 \
         urllib3==2.8.0 \
