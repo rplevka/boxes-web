@@ -568,6 +568,7 @@
     stage.addEventListener(
       "wheel",
       (event) => {
+        if (state.mode === "3d") return;
         event.preventDefault();
         const factor = Math.exp(-event.deltaY * 0.0015);
         setZoom(state.zoom * factor);
@@ -758,6 +759,7 @@
     $("#tab-3d").classList.toggle("active", is3d);
     $("#tab-3d").setAttribute("aria-selected", String(is3d));
     $("#preview-title").textContent = is3d ? "3D preview" : "Cut sheet";
+    $("#render-meta").hidden = is3d;
     $("#zoom-controls").hidden = is3d;
     $("#fit-btn").hidden = is3d;
     $("#view3d-controls").hidden = !is3d;
@@ -824,7 +826,15 @@
       hide3dLoading();
       try {
         // The vendored page sizes its canvas before `ui=0` hides the sidebar.
-        // A resize event makes it fill the iframe.
+        // A resize event makes it fill the iframe, and the upstream mode
+        // switcher is replaced by this app's 2D/3D tabs.
+        const doc = iframe.contentDocument;
+        if (doc && doc.head && !doc.getElementById("boxes-studio-embed-style")) {
+          const style = doc.createElement("style");
+          style.id = "boxes-studio-embed-style";
+          style.textContent = "#views{display:none!important}";
+          doc.head.append(style);
+        }
         iframe.contentWindow.dispatchEvent(new Event("resize"));
       } catch (_) {
         /* same-origin; ignore */
@@ -833,12 +843,6 @@
         if (state.threeD.iframe !== iframe) return;
         try {
           const doc = iframe.contentDocument;
-          if (doc && doc.head && !doc.getElementById("boxes-studio-embed-style")) {
-            const style = doc.createElement("style");
-            style.id = "boxes-studio-embed-style";
-            style.textContent = "#views{display:none!important}";
-            doc.head.append(style);
-          }
           const canvas = doc && doc.querySelector("canvas");
           if (!canvas) {
             show3dError(
