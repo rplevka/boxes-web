@@ -35,12 +35,35 @@ jobs:
             type=sha,prefix=sha-
             type=ref,event=tag
 
-      - name: Build and push
+      - name: Build image for scanning
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          push: false
+          load: true
+          tags: boxes-web:scan
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8
+        with:
+          image-ref: boxes-web:scan
+          severity: MEDIUM,HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: false
+          vuln-type: os,library
+
+      - name: Push scanned image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r tag; do
+            if [ -z "$tag" ]; then
+              continue
+            fi
+            docker tag boxes-web:scan "$tag"
+            docker push "$tag"
+          done <<< "$TAGS"

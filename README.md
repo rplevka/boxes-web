@@ -173,6 +173,18 @@ it is built from the actual SVG.
 Add `view=3d` to a share URL to open the 3D tab directly, for example
 `/?g=ClosedBox&view=3d`.
 
+## Security scanning
+
+CI runs two [Trivy](https://trivy.dev/) scans:
+
+- a filesystem scan of the repository for vulnerabilities, secrets and
+  misconfiguration;
+- an image scan of the built container for OS and library vulnerabilities.
+
+Both fail on `MEDIUM`, `HIGH` or `CRITICAL` findings, including unfixed ones.
+The publish workflow builds the image, scans it, and only then tags and pushes
+it, so a vulnerable image never reaches GHCR `latest`.
+
 ## Project layout
 
 ```
